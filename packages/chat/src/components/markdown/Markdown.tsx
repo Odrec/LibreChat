@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useRef, useEffect } from 'react';
 import type { NamedExoticComponent } from 'react';
+import { normalizeArtifactHeaders } from '../../core/parts/artifactHeaders';
 import { useRehypeModules } from '../../react/parts/rehype';
 import { useMessagePartsHost } from '../../react/host';
 import { rehypeList, replyRemark } from './plugins';
@@ -41,6 +42,10 @@ const Markdown: NamedExoticComponent<MarkdownProps> = memo(function Markdown({
     [extensions],
   );
 
+  /* Opening lines a model wrote with commas between the attributes would otherwise leave the
+     artifact as plain text; the rewrite keeps every offset. */
+  const source = useMemo(() => normalizeArtifactHeaders(content), [content]);
+
   const streaming = isLatestMessage && isSubmitting;
   const animate = smoothStreaming && streaming;
 
@@ -74,7 +79,7 @@ const Markdown: NamedExoticComponent<MarkdownProps> = memo(function Markdown({
   return (
     <MarkdownErrorBoundary content={content} codeExecution={true}>
       <MarkdownBlocks
-        content={content}
+        content={source}
         streaming={streaming}
         remarkPlugins={remarkPlugins}
         rehypePlugins={rehypeList(rehypeModules)}

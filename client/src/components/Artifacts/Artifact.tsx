@@ -2,10 +2,11 @@ import { useContext, useEffect, useMemo, useRef } from 'react';
 import { visit } from 'unist-util-visit';
 import { useLocation } from 'react-router-dom';
 import { ArtifactRevisionsContext, useIsPartsPreview } from '@librechat/chat/react';
+import type { ContainerDirective } from 'mdast-util-directive';
 import type { Extension } from 'mdast-util-from-markdown';
+import type { Code, Root } from 'mdast';
 import type { ReactNode } from 'react';
 import type { Plugin } from 'unified';
-import type { Root } from 'mdast';
 import type { Artifact } from '~/common';
 import { useMessageContext, useArtifactContext } from '~/Providers';
 import { extractContent, isArtifactRoute } from '~/utils';
@@ -22,13 +23,44 @@ const trackClosers: Extension = {
         node.name === 'artifact' &&
         node.position?.start.offset !== token.start.offset
       ) {
-        node.data = { ...node.data, artifactCloseOffset: token.end.offset };
+        node.data = {
+          ...node.data,
+          artifactCloseOffset: token.end.offset,
+          artifactCloseStart: token.start.offset,
+        };
       }
     },
   },
 };
 
 type Completion = 'open' | 'closing' | 'closed';
+
+/**
+ * The source between the opening line and the closing fence's line, as the model wrote it. Without a
+ * code fence the content would otherwise be parsed as markdown: blank lines vanish and lines are
+ * glued together, `*` turns into emphasis and `#` into headings. The server's artifact edits read
+ * the same range for an unfenced artifact.
+ */
+const unfencedSource = (node: ContainerDirective, source: string): string | null => {
+  const start = node.position?.start.offset;
+  if (typeof start !== 'number') {
+    return null;
+  }
+  const openingLineEnd = source.indexOf('\n', start);
+  if (openingLineEnd === -1) {
+    return '';
+  }
+  const closeStart = node.data?.artifactCloseStart;
+  const end =
+    typeof closeStart === 'number'
+      ? source.lastIndexOf('\n', closeStart - 1) + 1
+      : (node.position?.end.offset ?? source.length);
+  return end > openingLineEnd ? source.slice(openingLineEnd + 1, end) : '';
+};
+
+/** A fenced artifact parses to exactly one code block, which already holds the content verbatim. */
+const isFenced = (node: ContainerDirective): boolean =>
+  node.children.length === 1 && node.children[0].type === 'code';
 
 export const artifactPlugin: Plugin<[], Root> = function () {
   const data = this.data() as { fromMarkdownExtensions?: Array<Extension | Extension[]> };
@@ -54,6 +86,18 @@ export const artifactPlugin: Plugin<[], Root> = function () {
         artifactCompletion = 'closed';
       } else if (typeof close === 'number') {
         artifactCompletion = close < String(file.value).length ? 'closed' : 'closing';
+      }
+      if (node.type === 'containerDirective' && !isFenced(node)) {
+        const raw = unfencedSource(node, String(file.value));
+        if (raw != null) {
+          const code: Code = {
+            type: 'code',
+            lang: null,
+            meta: null,
+            value: raw.replace(/\n$/, ''),
+          };
+          node.children = raw === '' ? [] : [code];
+        }
       }
       node.data = {
         ...node.data,

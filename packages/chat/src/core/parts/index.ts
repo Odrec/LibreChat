@@ -8,6 +8,7 @@ export * from './routing';
 export * from './params';
 export * from './rerunParent';
 export * from './splitMarkdown';
+export * from './artifactHeaders';
 export * from './editableParts';
 export * from './approval';
 export * from './preview';
