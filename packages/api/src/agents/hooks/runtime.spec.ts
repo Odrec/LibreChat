@@ -809,6 +809,7 @@ describe('registerPluginHooks', () => {
         tool_input: { command: 'exit 1' },
         tool_use_id: 'tool-failure',
         tool_response: 'Command failed',
+        is_error: true,
       },
     ]);
     expect(batchPayload).not.toHaveProperty('entries');
@@ -819,6 +820,35 @@ describe('registerPluginHooks', () => {
       }),
     );
     expect(failurePayload).not.toHaveProperty('tool_error');
+  });
+
+  test('flags only failed batch entries, even when a successful output reads like an error', () => {
+    const batchPayload = createPluginHookPayload('PostToolBatch', {
+      hook_event_name: 'PostToolBatch',
+      runId: 'run-batch-flag',
+      entries: [
+        {
+          toolName: 'Bash',
+          toolInput: { command: 'echo "Command failed"' },
+          toolUseId: 'tool-success',
+          toolOutput: 'Command failed',
+          status: 'success',
+        },
+        {
+          toolName: 'Bash',
+          toolInput: { command: 'exit 1' },
+          toolUseId: 'tool-failure',
+          error: 'Command failed',
+          status: 'error',
+        },
+      ],
+    });
+
+    const [success, failure] = batchPayload.tool_calls ?? [];
+    expect(success.tool_response).toBe('Command failed');
+    expect(success).not.toHaveProperty('is_error');
+    expect(failure.tool_response).toBe('Command failed');
+    expect(failure).toHaveProperty('is_error', true);
   });
 
   test('emits the documented SubagentStart identity fields', () => {

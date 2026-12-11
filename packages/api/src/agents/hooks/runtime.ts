@@ -35,6 +35,8 @@ export interface PluginHookBatchToolCall {
   tool_input: Record<string, unknown>;
   tool_use_id: string;
   tool_response?: unknown;
+  /** LibreChat extension: present only on failed calls, whose `tool_response` is the error text. */
+  is_error?: true;
 }
 
 export interface PluginHookPayload {
@@ -193,6 +195,7 @@ function toPluginBatchToolCall(
     tool_input: getPluginToolInput(entry.toolName, entry.toolInput, state),
     tool_use_id: entry.toolUseId,
     ...(toolResponse !== undefined && { tool_response: toolResponse }),
+    ...(entry.status === 'error' && { is_error: true as const }),
   };
 }
 
